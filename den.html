@@ -1271,9 +1271,11 @@ const nfcEntry=(()=>{
    alert.scrollIntoView({block:'nearest'});
  }
  function menu(){
+   const welcome=location.protocol==='file:'?'./index.html':'./';
    panel('Dochi 的小窝','<p class="explain">这里是公开示例，回忆和留言都是虚构的。想看看自己家的小狗，可以连接电脑。</p>'+
      action('goPrivate','连接我的小窝','solid wide')+
-     '<a class="link wide nfc-again" href="./">重看白光开场</a>');
+     '<a class="link wide nfc-again" href="'+welcome+'#guide">重看初见引导</a>'+
+     '<a class="link wide nfc-again" href="'+welcome+'">重看白光开场</a>');
  }
  let offered='';
  function choose(){
