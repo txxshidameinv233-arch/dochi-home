@@ -397,6 +397,15 @@ html[data-private] :is(.phone,dialog,#toast){visibility:hidden}
 html[data-private] body::after{content:"正在重新连接电脑…";position:fixed;inset:0;display:grid;place-items:center;background:#f6f6f8;color:#525664;font-size:15px}
 
 .id-lines small{color:#25598a;font-weight:600}
+
+.nfc-again{color:#345782;text-decoration:none;margin-top:6px}
+.nfc-host{display:grid;gap:4px;text-align:center;background:#f0f3f8;padding:16px;border-radius:18px;margin:0 0 18px}
+.nfc-host small{color:#475467}.nfc-host b{font-size:18px;overflow-wrap:anywhere}
+.nfc-remember{min-height:48px;font-size:14px}.nfc-remember input{margin:0}
+.nfc-options{display:grid;grid-template-columns:1fr 1fr;margin-top:6px}
+.nfc-options button+button{color:#5d626f}
+label[for=denHost]{margin-bottom:6px}
+#denHost~.error:not(:empty){margin:10px 0 0}
 </style><link rel="icon" href="data:,">
 </head>
 <body>
@@ -1203,9 +1212,10 @@ function handle(verb,a){
  case 'lighting':moonlit=!moonlit;syncLighting();break;
  case 'pet':pet();break;
  case 'close':sheet.close();break;
- case 'settings':
-   panel('仅预览','<p class="explain">这里展示的是虚构的小故事。可以摸摸 Dochi、翻回忆录、看留言，也可以试试月光。</p>'+
-    '<p class="notice">这里的故事都是示例，不读取私人资料，也不会保存更改。</p><a href="./" style="display:block;text-align:center;padding:14px;color:#345782">重看白光开场</a>');break;
+ case 'settings':nfcEntry.menu();break;
+ case 'goPrivate':nfcEntry.choose();break;
+ case 'openPrivate':nfcEntry.open();break;
+ case 'forgetHost':nfcEntry.forget();break;
  case 'mood':
    panel('小狗的心情','<div class="mood"><h3 class="row">'+icon('happy',19)+moodTitle()+
     '</h3><p>想和你一起晒晒太阳。</p></div><p class="explain">仅预览 · 示例心情</p>');break;
@@ -1232,4 +1242,102 @@ sheet.addEventListener('click',e=>{if(e.target===sheet&&e.clientY<sheet.getBound
 sheet.addEventListener('close',()=>{if(!sheet.open)sheet.replaceChildren()});
 render();
 </script>
-</body></html>
+<script>
+// Public demo only. No query, fragment, clipboard or message can choose a destination.
+const nfcEntry=(()=>{
+ const key='dochi-home.nfc.host.v1';
+ const enabled=window.top===window.self&&location.protocol==='https:';
+ function hostOf(value){
+   if(typeof value!=='string'||value.length>96||/[^a-z0-9.:/-]/i.test(value))return '';
+   const match=/^(?:https:\/\/)?([a-z0-9.-]+)(?::18763)?\/?$/i.exec(value);
+   if(!match)return '';
+   const host=match[1].toLowerCase();
+   if(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local$/.test(host))return host;
+   const parts=host.split('.');
+   if(parts.length!==4||!parts.every(p=>/^(?:0|[1-9][0-9]{0,2})$/.test(p)&&Number(p)<=255))return '';
+   const [a,b]=parts.map(Number);
+   return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168)?host:'';
+ }
+ function saved(){
+   if(!enabled)return '';
+   try{
+     const raw=window.localStorage.getItem(key);
+     return raw===hostOf(raw)?raw:'';
+   }catch{return ''}
+ }
+ function error(message){
+   const alert=sheet.querySelector('.error');
+   alert.textContent=message;
+   alert.scrollIntoView({block:'nearest'});
+ }
+ function menu(){
+   panel('Dochi 的小窝','<p class="explain">这里是公开示例，回忆和留言都是虚构的。想看看自己家的小狗，可以连接电脑。</p>'+
+     action('goPrivate','连接我的小窝','solid wide')+
+     '<a class="link wide nfc-again" href="./">重看白光开场</a>');
+ }
+ let offered='';
+ function choose(){
+   if(!enabled){
+     panel('连接我的小窝','<p class="explain">请在手机浏览器里直接打开卡片上的 HTTPS 网址。</p>');
+     return;
+   }
+   offered=saved();
+   if(offered){
+     panel('回我的小窝','<p class="explain">确认手机和电脑在同一网络，电脑上的「手机配对」窗口还开着。</p>'+
+       '<div class="nfc-host"><small>上次记住的电脑</small><b>'+safe(offered)+'</b></div>'+
+       action('openPrivate','打开我的小窝','solid wide')+
+       '<div class="nfc-options">'+action('close','只看示例','link')+action('forgetHost','忘记地址','link')+'</div>');
+     return;
+   }
+   panel('连接我的小窝','<p class="explain">手机和电脑连同一个 Wi-Fi 或热点。在电脑的「手机配对」窗口找到小窝地址。</p>'+
+     '<label class="formfield" for="denHost">电脑上的小窝地址</label>'+
+     '<input id="denHost" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="denHint" placeholder="私网 IP 或以 .local 结尾的名称">'+
+     '<label class="row nfc-remember"><input type="checkbox" id="denRemember">在此浏览器记住电脑地址</label>'+
+     '<p class="explain" id="denHint">这里只填地址。打开电脑提供的页面后再配对。若浏览器提示证书不受信任，请返回。</p>'+
+     action('openPrivate','打开我的小窝','solid wide'));
+ }
+ function open(){
+   if(!enabled)return;
+   const field=$('#denHost');
+   const host=field?hostOf(field.value.trim()):hostOf(offered);
+   if(!host)return error('请核对私网 IP 或 .local 名称。只支持 HTTPS 端口 18763。使用其他域名时，请直接扫电脑上的二维码。');
+   if(!field&&saved()!==offered)return choose();
+   if(field&&$('#denRemember').checked){
+     try{
+       window.localStorage.setItem(key,host);
+       if(saved()!==host)throw Error();
+     }catch{
+       $('#denRemember').checked=false;
+       return error('浏览器无法记住地址。再点一次可以仅本次打开。');
+     }
+   }
+   if(field)field.value='';
+   sheet.close();
+   location.assign('https://'+host+':18763/#from-nfc');
+ }
+ function forget(){
+   try{
+     window.localStorage.removeItem(key);
+     if(saved())throw Error();
+   }catch{return error('未能删除地址，请检查浏览器的网站数据设置。')}
+   offered='';
+   sheet.close();
+   toast('已忘记地址，已配对的手机需要单独断开');
+ }
+ sheet.addEventListener('keydown',e=>{
+   if(e.key==='Enter'&&!e.isComposing&&e.target.id==='denHost'){
+     e.preventDefault();
+     open();
+   }
+ });
+ window.addEventListener('pagehide',()=>{
+   const field=$('#denHost');
+   if(field)field.value='';
+   if(sheet.open&&(field||sheet.querySelector('.nfc-host')))sheet.close();
+   offered='';
+ });
+ if(saved())choose();
+ return {menu,choose,open,forget};
+})();
+
+</script></body></html>
